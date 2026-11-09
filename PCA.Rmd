@@ -1,0 +1,92 @@
+---
+title: "PCA.Rmd"
+author: "Arno_1010933830"
+date: "2026-11-09"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+
+Libraries
+```{r}
+library(ggfortify)
+```
+
+
+Initialize Data
+```{r}
+X <- read.csv("johnson2014_ipip300_facets.csv")
+
+# Preview
+head(X)
+
+# Chekc for NAs
+sum(is.null(X))
+
+# We restricted PCA to the 30 numerical personality facet scores, 
+# as specified in the project instructions.
+X<- X[, 11:40]
+
+# Initialize basic constants
+p <- dim(X)[2]
+n <- dim(X)[1]
+one_n <- rep(1,n)
+
+```
+
+PCA Setup
+```{r}
+pca <- prcomp(X, center=TRUE, scale.=TRUE)
+```
+
+PVE, Selecting Number of PCs With a Scree Plot
+```{r}
+PVE <- pca$sdev^2 / sum(pca$sdev^2)
+
+scree_data <- data.frame(PC=1:30,percent= 100*PVE[1:30])
+head(scree_data)
+
+barplot(scree_data$percent,
+        names.arg = scree_data$PC,
+        xlab = "Principal component",
+        ylab = "Variance explained (%)",
+        main = "Scree Plot",
+        col = "steelblue")
+
+retained <-c(0, cumsum(PVE))
+r90 <- which(cumsum(PVE)>=.90)[1]
+r95 <- which(cumsum(PVE)>=.95)[1]
+r90
+r95
+```
+
+Visualization with the Chosen number of Pcs
+```{r}
+# PC1, PC2 with biplot
+autoplot(pca, x = 1, y = 2, loadings = TRUE, loadings.label = TRUE)
+
+# PC3 and PC4 with biplot
+autoplot(pca, x = 3, y = 4, loadings = TRUE, loadings.label = TRUE)
+
+#PC4 and PC5 with biplot
+autoplot(pca, x = 4, y = 5, loadings = TRUE, loadings.label = TRUE)
+```
+Notice the limitation of 2PCs as the visualization.
+Since from the scree plot, a recomanded number of PCs is 18,
+we can take a look at the loading matrix of our PCA
+
+```{r}
+LM<-pca$rotation[, 1:18]
+LM
+round(pca$rotation[, 1:5], 2)
+```
+
+
+
+
+
+
+
