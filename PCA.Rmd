@@ -12,7 +12,9 @@ knitr::opts_chunk$set(echo = TRUE)
 
 Libraries
 ```{r}
+library(ggplot2)
 library(ggfortify)
+library(plotly)
 ```
 
 
@@ -23,12 +25,12 @@ X <- read.csv("johnson2014_ipip300_facets.csv")
 # Preview
 head(X)
 
-# Chekc for NAs
-sum(is.null(X))
-
 # We restricted PCA to the 30 numerical personality facet scores, 
 # as specified in the project instructions.
 X<- X[, 11:40]
+
+# Chekc for NAs
+sum(is.na(X))
 
 # Initialize basic constants
 p <- dim(X)[2]
@@ -39,7 +41,7 @@ one_n <- rep(1,n)
 
 PCA Setup
 ```{r}
-pca <- prcomp(X, center=TRUE, scale.=TRUE)
+pca <- prcomp(X, center=TRUE, scale.=FALSE)
 ```
 
 PVE, Selecting Number of PCs With a Scree Plot
@@ -59,34 +61,109 @@ barplot(scree_data$percent,
 retained <-c(0, cumsum(PVE))
 r90 <- which(cumsum(PVE)>=.90)[1]
 r95 <- which(cumsum(PVE)>=.95)[1]
+r70 <- which(cumsum(PVE)>=.70)[1]
 r90
 r95
+r70
 ```
+Thorugh Scree plot and cumulative sums. To maintain 90% variations we need 18 principal directions,
+While keeping 70% of variations we only need 6 principal directions.
 
 Visualization with the Chosen number of Pcs
 ```{r}
 # PC1, PC2 with biplot
 autoplot(pca, x = 1, y = 2, loadings = TRUE, loadings.label = TRUE)
-
-# PC3 and PC4 with biplot
-autoplot(pca, x = 3, y = 4, loadings = TRUE, loadings.label = TRUE)
-
-#PC4 and PC5 with biplot
-autoplot(pca, x = 4, y = 5, loadings = TRUE, loadings.label = TRUE)
 ```
-Notice the limitation of 2PCs as the visualization.
-Since from the scree plot, a recomanded number of PCs is 18,
-we can take a look at the loading matrix of our PCA
+Notice the limitation of 2PCs as the visualization. Way too clustered for interpretations.
 
+Now we sample observations from PCA scores for a better visualizations
 ```{r}
-LM<-pca$rotation[, 1:18]
-LM
-round(pca$rotation[, 1:5], 2)
+set.seed(1)
+idx <- sample(n, 2000)
+
+pca_sample <- pca
+pca_sample$x <- pca$x[idx, , drop = FALSE]
+
+#Sampled plot PC1 vs PC2
+autoplot(pca_sample, x = 1, y = 2, loadings=TRUE, loadings.label=TRUE)
+
+plot_ly(
+  x = pca_sample$x[, 1],
+  y = pca_sample$x[, 2],
+  z = pca_sample$x[, 3],
+  type = "scatter3d",
+  mode = "markers",
+  marker = list(size = 2, opacity = 0.5)
+)
 ```
 
+We can take a look at the loading matrix of our PCs
+With the loading matrix we can obtain the coefficients of each principal compotnent scores.
+ie. zi = c1N1+...+c30C6 st cj are the coefcieints from the ED of our centerd X.
+```{r}
+L <- pca$rotation[, 1:6]
+L
+
+df <-data.frame(as.table(L))
+head(df)
+
+colnames(df) <- c("Facet", "PC", "Loading")
+
+df$Trait <- factor(substr(df$Facet, 1, 1), levels = c("N", "E", "O", "A", "C"))
+
+ggplot(df, aes(x=PC, y= Facet, fill = Loading)) +
+  geom_tile(color = "white") +
+  facet_grid(Trait ~ ., scales = "free_y", space = "free_y") +
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0) 
 
 
+```
+By examining the loading matrix. Here are some of the obvious observations:
+PC1: Neuroticism has positive loadings, while many other traits have negative loadings.
+PC2: Agreeableness and Conscientiousness show several negative loadings.
+PC3: Conscientiousness show several negative loadings. Agreeableness having postive loadings.
+PC4: Neuroticism and Conscientiousness are mostly postive.
+PC5: Openness shows positve loadings, and the most postive loading at O5.
+PC6: No obvious observations, however the most postive loading among the first 6pcs is located in A5.
+
+Note: The directions of principal components are not unique, since multiplying an eigenvector by -1 produces an equally valid principal component. Therefore, the signs of individual loadings have no inherent meaning. Instead, we focus on their relative signs and magnitudes. Facets with opposite loading signs contribute in opposite directions along a principal component, while larger absolute loadings indicate stronger contributions to that component.
+
+Now we want to find the main contributions of each principal components
+```{r}
+for (j in 1:6) {
+  cat("\nPC", j, "\n")
+
+  # Find 5 largest absolute loadings
+  idx <- order(abs(L[, j]), decreasing = TRUE)[1:5]
+
+  # Display original loadings with their signs
+  print(round(L[idx, j, drop = FALSE], 3))
+}
+```
+The first six principal component axes are mainly characterized by:
+PC1: Neuroticism versus E1_Friendliness
+PC2: Cautiousness, Orderliness and Morality, versus Excitement Seeking and Gregariousness.
+PC3: Mainly Agreeableness and Openness.
+PC4: Mix of Neuroticism, Extraversion, and other traits.
+PC5: Mainly Openness versus Gregariousness.
+PC6: Mix of all facet traits.
+
+Note that:
+Large absolute loading: That facet has a stronger influence on the PC score per unit change in its input value.
+Small absolute loading: That facet has less influence.
+Positive or negative sign: Determines the direction of its contribution
 
 
+Interpretation of PCA Scores and Loading Magnitudes:
 
+In PCA, each respondent's position along a principal component axis is determined by a linear combination of the 30 centered personality facet scores, weighted by their corresponding coefficients from the loading matrix.
 
+If we retain only PC1, each respondent is represented by a single coordinate in R¹. Facets with larger absolute loading values have a greater influence on this coordinate for a given change in their scores. Therefore, the facets with the largest loading magnitudes are the main contributors to the direction represented by PC1. However, the respondent's actual distance from the origin also depends on their individual facet scores.
+
+\[
+z_{i1}=\sum_{j=1}^{30}v_{j1}(x_{ij}-\bar{x}_j)
+\]
+
+Extending this idea to R⁶, each respondent is represented by six coordinates, corresponding to PC1 through PC6. Each coordinate is calculated using a different set of loading coefficients, meaning that different personality facets may have greater influence along different axes.
+
+Thus, by examining the largest absolute loadings for each principal component, we can identify the facets that contribute most strongly to the corresponding directions of variation. The first six principal components together explain approximately 70.84% of the total variance in the centered personality facet scores.
