@@ -1,0 +1,376 @@
+---
+title: "Factor_Analysis"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+# Only showing the output instead of raw code
+knitr::opts_chunk$set(echo = FALSE, warning=FALSE)
+```
+
+
+```{r include=FALSE}
+# Install packages
+if (!requireNamespace("kableExtra", quietly = TRUE)) {
+  install.packages("kableExtra", repos = "http://cran.us.r-project.org")
+}
+if (!requireNamespace("MASS", quietly = TRUE)) {
+  install.packages("MASS", repos = "http://cran.us.r-project.org")
+}
+
+if (!requireNamespace("ggplot2", quietly = TRUE)) {
+  install.packages("ggplot2", repos = "http://cran.us.r-project.org")
+}
+
+if (!requireNamespace("plotly", quietly = TRUE)) {
+  install.packages("plotly", repos = "http://cran.us.r-project.org")
+}
+
+if (!requireNamespace("ggfortify", quietly = TRUE)) {
+  install.packages("ggfortify", repos = "http://cran.us.r-project.org")
+}
+
+
+if (!requireNamespace("stringr", quietly = TRUE)) {
+  install.packages("stringr", repos = "http://cran.us.r-project.org")
+}
+ 
+
+# Load packages
+library(tidyverse)
+library(dplyr)
+library(knitr)
+library(kableExtra)
+library(MASS)
+library(ggplot2)
+library(viridis)
+library(ggfortify)
+library(plotly)
+library(stringr)
+
+barplot = function(values){
+  n = length(values)
+  df = data.frame(value = values,  index = 1:n)
+  ggplot(df, aes(index, value, fill = value)) + 
+    geom_bar(color = "black", stat = "identity")+
+    scale_fill_gradient2(low="#619CFF", mid="white", high="#F8766D")+
+    theme_bw()+
+    theme(legend.position = "none")
+}
+
+heatmap = function(A, addnames = FALSE){
+  library(ggplot2)
+  n = nrow(A)
+  p = ncol(A)
+  rn = rownames(A)
+  cn = colnames(A)
+  if(is.null(rn)) rn = as.character(1:n)
+  if(is.null(cn)) cn = as.character(1:p)
+  df = data.frame(
+    value = c(A),
+    i = rep(1:n, times = p),
+    j = rep(1:p, each = n),
+    rowlab = factor(rep(rn, times = p), levels = rev(rn)),   # reversed order here
+    collab = factor(rep(cn, each = n), levels = cn)
+    )
+
+  plt = ggplot(df, aes(x = collab, y = rowlab, fill = value)) +
+    geom_tile() +
+    scale_fill_gradient2(low = "#619CFF", mid = "white", high = "#F8766D")
+
+  if(addnames) return(plt +
+        theme_minimal() +
+        theme(axis.title = element_blank(), axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1), axis.text.y = element_text()))
+  else return(plt +
+        theme_void() +
+        theme(legend.position = "none"))
+}
+
+Fnorm = function(A) return(sqrt(sum(A^2)))
+```
+
+
+# Load and print first few rows of the data
+```{r}
+data <- read.csv("~/Learning/Course Work/STA437/STA437-Fall-2026-Final-Project/johnson2014_ipip300_facets.csv")
+
+head(data) %>%
+  knitr::kable(digits = 1, caption = "First six observations")
+```
+
+```{r}
+dim(data)    
+
+```
+
+# Display discriptive stats for the columns
+```{r}
+summary(data) %>% knitr::kable(digits = 1, caption = "Variable summaries")
+```
+
+
+# Check missingness of the data
+
+```{r}
+# From tutorial 1
+missing_summary <- data.frame(
+  variable = names(data),
+  missing = colSums(is.na(data))
+)
+
+missing_summary %>%
+  arrange(desc(missing)) %>%
+  knitr::kable()
+
+```
+
+
+# Removing demographic variables, rename the rest column name and 
+# sort the column base on alpha numeric order
+```{r}
+
+# Dropping demographic columns
+cleaned_data = data %>%
+  dplyr::select(
+    -Respondent_ID, -Sex, -Age_Years, 
+    -Completion_Second, -Completion_Minute, 
+    -Completion_Hour,	-Completion_Day, 
+    -Completion_Month, -Completion_Year, 
+    -Country)
+
+# Rename remaining columns
+strip_after_underscore <- function(df) {
+  df %>%
+    rename_with(
+      .fn = ~ sub("_.*", "", .x),
+    )
+}
+
+# Sort the columns
+sort_cols_alphanumeric <- function(df) {
+  df %>%
+    select(
+      all_of(
+        str_sort(names(.), numeric = TRUE)
+        )
+      )
+}
+
+cleaned_data <- strip_after_underscore(cleaned_data)
+cleaned_data <- sort_cols_alphanumeric(cleaned_data)
+
+```
+
+
+# Centering data matrix
+```{r}
+X = cleaned_data
+
+X = scale(X, scale = F, center = T)
+```
+
+# Factor Analysis via PCA
+
+# We begin by computing the sample covariance matrix and performing an eigen-decomposition. We will analyze correlation matrix.
+
+```{r}
+R = cor(X)
+heatmap(R, addnames = T)
+```
+
+# Scree-plot of eigenvalues.
+```{r}
+ED = eigen(R)
+barplot(ED$values)
+```
+
+# Construct the FA loadings
+```{r}
+r = 4
+L_PCA = (ED$vectors %*% diag(sqrt(ED$values)))[, 1:r]
+rownames(L_PCA) = colnames(X)
+colnames(L_PCA) = paste0(expression(l), 1:r)
+heatmap(L_PCA, addnames = TRUE)
+```
+
+# Compute uniquenesses
+```{r}
+psi = diag(R - L_PCA %*% t(L_PCA))
+psi
+```
+
+
+# Variance Explained
+# We evaluate the communalities. 
+# The individual communalities tell how well the model is working for the individual variables.
+```{r}
+L2 = L_PCA^2
+L2tab = cbind(L2, `Total Communality` = rowSums(L2))
+L2tab = rbind(L2tab, `Total per Factor` = c(colSums(L2), sum(L2)))
+kable(round(L2tab, 3))
+
+```
+
+
+# We evaluate how much of the total variance in the covariance matrix is captured by all the factors. 
+# The total communality gives an overall assessment of performance.
+
+```{r}
+sum(L_PCA^2) / sum(diag(R))
+
+```
+```{r}
+Rhat_PCA = L_PCA %*% t(L_PCA) + diag(psi)
+
+heatmap(R, addnames = TRUE)
+```
+
+```{r}
+heatmap(Rhat_PCA, addnames = TRUE)
+```
+
+```{r}
+heatmap(R - Rhat_PCA, addnames = TRUE)
+```
+# Frobenius Norm that measures how well the model explains the correlation structure
+# The larger it is, the worse the reconstruction is
+# The smaller it is, the better the reconstruction is
+```{r}
+Fnorm(R - Rhat_PCA)/Fnorm(R)
+```
+
+# Factor Analysis via MLE
+# We use MLE method to find the loadings. 
+# Loadings that are close to zero (less that 0.1) were eliminated from the output. 
+# There is also a test to check if you included sufficient number of factors.
+```{r}
+FA_MLE = factanal(X, factors = r, rotation = "none")
+FA_MLE
+
+```
+
+# Note the loadings are different than FA via PCA
+```{r}
+Lmle = FA_MLE$loadings
+psimle = FA_MLE$uniquenesses
+Lmle
+```
+
+# Again check the variance explained
+# Notice we get a different percentage
+```{r}
+sum(Lmle^2)/sum(diag(R))
+```
+
+# The heatmap by FA via mle 
+```{r}
+Rhat_mle = Lmle %*% t(Lmle) + diag(psimle)
+heatmap(Rhat_mle, addnames = T)
+```
+
+```{r}
+heatmap(cor(X) - Rhat_mle, addnames = T)
+```
+
+# Again the reconstruction error, note we get lower error than PCA method meaning
+# Mle here is a better estimate / construction method
+```{r}
+Fnorm(R - Rhat_mle)/Fnorm(R)
+```
+
+
+# Varimax
+# Applying orthogonal matrix Q that rotates the loading
+# Ideally more loadings close to 0 and a few large loadings
+```{r}
+VM = varimax(Lmle)
+Lvm = VM$loadings
+Lvm
+```
+```{r}
+data.frame(rbind(Lmle[,1:2], Lvm[,1:2]), name = rownames(Lmle), 
+           group = substr(rownames(Lmle), 1, 1), 
+           rotation = c(rep("none", nrow(Lmle)), rep("varimax", nrow(Lmle)))) %>%
+ggplot(aes(Factor1, Factor2, label = name, color = group))+
+  geom_text()+
+  facet_wrap(~rotation)
+
+```
+
+# Copmute scores using Barlett method for first two loadings
+```{r}
+FA_Barlett = factanal(X, factors = 4, rotation = "none", scores = "Bartlett")
+Z_2 = FA_Barlett$scores[,1:2]
+
+df = data.frame(Z_2)
+
+ggplot(df, aes(Factor1, Factor2))+
+  geom_point()+
+  scale_color_viridis()
+```
+
+# Let's add gender/age info (Maybe add country as well?)
+```{r}
+cleaned_data_with_intersting_info <- data %>%
+  dplyr::select(
+    -Respondent_ID, 
+    -Completion_Second, -Completion_Minute, 
+    -Completion_Hour, -Completion_Day, 
+    -Completion_Month, -Completion_Year, 
+    -Country
+  ) %>%
+  dplyr::rename(
+    age = Age_Years,
+    gender = Sex
+  ) %>% mutate(gender = as.factor((gender)))
+
+
+df = data.frame(Z_2, cleaned_data_with_intersting_info) %>% mutate(gender = as.factor(gender))
+ggplot(df, aes(Factor1, Factor2, color = age, shape = gender))+
+  geom_point()+
+  scale_color_viridis()
+```
+### Maybe a 3D picture is better
+
+```{r}
+library(plotly)
+library(dplyr)
+
+# Select the first three factors
+Z3 <- as.data.frame(FA_Barlett$scores[,1:3])
+colnames(Z3) <- c("Factor1", "Factor2", "Factor3")
+
+# Combine factor scores with demographic information
+df <- data.frame(
+  Z3,
+  cleaned_data_with_intersting_info
+) %>%
+  mutate(gender = as.factor(gender))
+
+# Interactive 3D scatter plot
+plot_ly(
+  data = df,
+  x = ~Factor1,
+  y = ~Factor2,
+  z = ~Factor3,
+  color = ~age,
+  colors = viridis::viridis(100),
+  symbol = ~gender,
+  type = "scatter3d",
+  mode = "markers",
+  marker = list(size = 3, opacity = 0.7)
+) %>%
+  layout(
+    scene = list(
+      xaxis = list(title = "Factor 1"),
+      yaxis = list(title = "Factor 2"),
+      zaxis = list(title = "Factor 3")
+    )
+  )
+
+```
+
+
+
+
+
