@@ -1,0 +1,179 @@
+---
+title: "PCA.Rmd"
+author: "Arno_1010933830"
+date: "2026-11-09"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+# Only showing the output instead of raw code
+knitr::opts_chunk$set(echo = TRUE, warning=FALSE)
+```
+
+
+Libraries
+```{r, warning=FALSE}
+library(ggplot2)
+library(ggfortify)
+library(plotly)
+```
+
+
+Initialize Data
+```{r}
+X <- read.csv("johnson2014_ipip300_facets.csv")
+
+# Preview
+head(X)
+
+# We restricted PCA to the 30 numerical personality facet scores, 
+# as specified in the project instructions.
+X<- X[, 11:40]
+
+# Chekc for NAs
+sum(is.na(X))
+
+# Initialize basic constants
+p <- dim(X)[2]
+n <- dim(X)[1]
+one_n <- rep(1,n)
+
+```
+PCA Setup
+```{r}
+pca <- prcomp(X, center=TRUE, scale.=FALSE)
+```
+
+PVE, Selecting Number of PCs With a Scree Plot
+```{r}
+PVE <- pca$sdev^2 / sum(pca$sdev^2)
+
+scree_data <- data.frame(PC=1:30,percent= 100*PVE[1:30])
+head(scree_data)
+
+barplot(scree_data$percent,
+        names.arg = scree_data$PC,
+        xlab = "Principal component",
+        ylab = "Variance explained (%)",
+        main = "Scree Plot",
+        col = "steelblue")
+
+retained <-c(0, cumsum(PVE))
+r90 <- which(cumsum(PVE)>=.90)[1]
+r95 <- which(cumsum(PVE)>=.95)[1]
+r70 <- which(cumsum(PVE)>=.70)[1]
+r90
+r95
+r70
+```
+Thorugh Scree plot and cumulative sums. To maintain 90% variations we need 17 principal directions,
+While keeping 70% of variations we only need 6 principal directions.
+
+Visualization with the Chosen number of Pcs
+```{r}
+# PC1, PC2 with biplot
+autoplot(pca, x = 1, y = 2, loadings = TRUE, loadings.label = TRUE)
+```
+Notice the limitation of 2PCs as the visualization. Way too clustered for interpretations.
+However by looking at the biplot, we can tell that arrows of E mostly point toward top left,
+arrows of C mostly point toward bottom left, and arrows of N point toward the right side
+
+Now we sample observations from PCA scores for a better visualizations
+```{r}
+idx <- sample(n, 2000)
+
+pca_sample <- pca
+pca_sample$x <- pca$x[idx, , drop = FALSE]
+
+#Sampled plot PC1 vs PC2
+autoplot(pca_sample, x = 1, y = 2, loadings=TRUE, loadings.label=TRUE)
+
+plot_ly(
+  x = pca_sample$x[, 1],
+  y = pca_sample$x[, 2],
+  z = pca_sample$x[, 3],
+  type = "scatter3d",
+  mode = "markers",
+  marker = list(size = 2, opacity = 0.5)
+)
+```
+
+Notice that the visualization of pci vs pcj may not help even with sampled data.
+
+We can take a look at the loading matrix of our PCs
+With the loading matrix we can obtain the coefficients of each principal compotnent scores.
+ie. zi = c1N1+...+c30C6 st cj are the coefcieints from the ED of our centerd X.
+```{r}
+L <- pca$rotation[, 1:6]
+L
+
+df <-data.frame(as.table(L))
+
+colnames(df) <- c("Facet", "PC", "Loading")
+
+df$Trait <- factor(substr(df$Facet, 1, 1), levels = c("N", "E", "O", "A", "C"))
+
+ggplot(df, aes(x=PC, y= Facet, fill = Loading)) +
+  geom_tile(color = "white") +
+  facet_grid(Trait ~ ., scales = "free_y", space = "free_y") +
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0) 
+
+
+```
+By examining the loading matrix. Here are some of the obvious observations:
+PC1: Neuroticism has positive loadings, while many other traits have negative loadings.
+PC2: Agreeableness and Conscientiousness show several negative loadings.
+PC3: Agreeableness having most strentgthen postive loadings.
+PC4: Neuroticism and Conscientiousness are mostly negative
+PC5: Openness shows positve loadings, and the most postive loading at O5.
+PC6: No obvious observations, however the most postive loading among the first 6pcs is located in A5.
+
+Note: The directions of principal components are not unique, since multiplying an eigenvector by -1 produces an equally valid principal component. Therefore, the signs of individual loadings have no inherent meaning. Instead, we focus on their relative signs and magnitudes. Facets with opposite loading signs contribute in opposite directions along a principal component, while larger absolute loadings indicate stronger contributions to that component.
+
+Now we want to find the main contributions of each principal components
+```{r}
+for (j in 1:6) {
+  cat("\nPC", j, "\n")
+
+  # Find 5 largest absolute loadings
+  idx <- order(abs(L[, j]), decreasing = TRUE)[1:5]
+
+  # Display original loadings with their signs
+  print(round(L[idx, j, drop = FALSE], 3))
+}
+```
+The first six principal component axes are mainly characterized by:
+PC1: Neuroticism versus E1_Friendliness
+PC2: Cautiousness, Orderliness and Morality, versus Excitement Seeking and Gregariousness.
+PC3: Mainly Agreeableness and Openness.
+PC4: Mix of Neuroticism, Extraversion, and other traits.
+PC5: Mainly Openness versus Gregariousness.
+PC6: Mix of all facet traits.
+
+Note that:
+Large absolute loading: That facet has a stronger influence on the PC score per unit change in its input value.
+Small absolute loading: That facet has less influence.
+Positive or negative sign: Determines the direction of its contribution
+
+
+Interpretation of PCA Scores and Loading Magnitudes
+
+In PCA, each respondent's position along a principal component axis is determined by a linear combination of the 30 centered personality facet scores, weighted by their corresponding coefficients from the loading matrix.
+
+If we retain only PC1, each respondent is represented by a single coordinate in \(\mathbb{R}^1\):
+
+\[
+z_{i1}=\sum_{j=1}^{30}v_{j1}(x_{ij}-\bar{x}_j)
+\]
+
+Facets with larger absolute loading values have a greater influence on this coordinate for a given change in their scores. Therefore, respondents located far from the origin along PC1 may have relatively extreme scores on its dominant facets. However, their actual positions depend on the combined contributions of all 30 facets.
+
+Extending this idea to \(\mathbb{R}^6\), each respondent is represented by six coordinates, corresponding to PC1 through PC6. Each axis is characterized by a different combination of personality facets, with the largest absolute loadings identifying the main contributors to that direction. Respondents positioned far along a particular axis tend to have more extreme weighted combinations of the facets associated with that component.
+
+Furthermore, facets with similar loading patterns across the principal components tend to contribute to the same directions of variation. By comparing these patterns, we can investigate whether facets belonging to the same theoretical personality group behave similarly.
+
+The first six principal components together explain approximately 70.84% of the total variance in the centered personality facet scores. 
+
+However, the loading patterns indicate that multiple personality groups contribute to several components, suggesting that the principal component axes do not correspond directly to the five theoretical personality traits.
+
+Since most principal components receive substantial contributions from facets belonging to multiple personality trait categories, there is no clear one-to-one correspondence between the principal components and the five theoretical personality traits. Therefore, PCA alone does not provide sufficient evidence to conclude that the 30 facets form five broad groups.

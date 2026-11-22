@@ -122,7 +122,7 @@ Fnorm = function(A) return(sqrt(sum(A^2)))
 ```
 
 ```{r include=FALSE}
-data <- read.csv("~/Learning/Course Work/STA437/STA437-Fall-2026-Final-Project/johnson2014_ipip300_facets.csv")
+data <- read.csv("johnson2014_ipip300_facets.csv")
 
 head(data) %>%
   knitr::kable(digits = 1, caption = "First six observations")
@@ -209,6 +209,60 @@ heatmap(R, addnames = T)
 
 ## 3.1 Principal Component Analysis
 
+Principal Component Analysis (PCA) is a dimensionality reduction technique that transforms the original variables into a smaller set of orthogonal principal components while preserving as much of the total variance as possible.
+
+In our analysis, we apply PCA to the 30 personality facets. Since all facet scores are measured on the same scale from 10 to 50, we center each variable by subtracting its sample mean without standardizing its variance. Therefore, our PCA is based on the sample covariance matrix rather than the correlation matrix.
+
+Let \(X_c\in\mathbb{R}^{n\times30}\) denote the centered data matrix, where \(n\) is the number of respondents. The sample covariance matrix is given by
+
+$$
+S=\frac{X_c^TX_c}{n-1}
+$$
+
+We perform PCA using the `prcomp()` function in R, which applies Singular Value Decomposition (SVD) to the centered data matrix:
+
+$$
+X_c=UDV^T
+$$
+
+The sample covariance matrix can therefore be expressed as
+
+$$
+\begin{aligned} S &= \frac{X_c^TX_c}{n-1}= \frac{VDU^TUDV^T}{n-1}= V\frac{D^2}{n-1}V^T \end{aligned}
+$$
+
+Since \(U^TU=I\), this is also the eigen-decomposition of the sample covariance matrix. Therefore, the columns of \(V\) are the principal component directions, and the corresponding eigenvalues are
+
+$$
+\lambda_j=\frac{d_j^2}{n-1}
+$$
+
+where \(d_j\) is the \(j\)-th singular value.
+
+Let \(V_k\) contain the eigenvectors corresponding to the \(k\) largest eigenvalues of the sample covariance matrix. The principal component scores are calculated as
+
+$$
+Z_k=X_cV_k
+$$
+
+Each column of \(Z_k\) represents a principal component, and each respondent's score is determined by a linear combination of their centered facet scores. The coefficients of these combinations are obtained from the eigenvectors, also called PCA loadings. Specifically, the score of respondent \(i\) on principal component \(k\) is
+
+$$
+z_{ik}=\sum_{j=1}^{30}(x_{ij}-\bar{x}_j)v_{jk}
+$$
+
+where \(x_{ij}\) is respondent \(i\)'s score on facet \(j\), \(\bar{x}_j\) is the sample mean of facet \(j\), and \(v_{jk}\) is the corresponding loading.
+
+To determine a suitable number of principal components, we examine the scree plot and the cumulative proportion of variance explained (PVE). The cumulative PVE of the first \(k\) principal components is calculated as
+
+$$
+\mathrm{PVE}(k)=
+\frac{\sum_{j=1}^{k}\lambda_j}
+{\sum_{j=1}^{30}\lambda_j}
+$$
+
+We then investigate the loading matrix to identify the personality facets that contribute most strongly to each component. By comparing these loading patterns with the theoretical Big Five personality groups, we assess whether the principal components reflect individual personality traits or combinations of multiple traits.
+
 ## 3.2 Factor Analysis
 
 Factor analysis (FA) is a statistical method used to explain the correlations among observed variables through a smaller number of unobserved latent factors. In contrast to PCA, which aims to explain the total variance of the data, FA separates the variation shared among variables from the variation specific to each variable. Let $X \in \mathbb{R}^p$ be a centered random vector of observed variables. The factor model is
@@ -283,6 +337,164 @@ We use the rotated loadings to examine whether the estimated factors align with 
 ## 4 Results
 
 ### 4.1 PCA
+
+#### Explained Variance and Selection of Principal Components
+
+We first examine the scree plot to determine how many principal components are needed to summarize the variation in the 30 personality facets.
+
+```{r}
+# PCA on the already centered data matrix
+pca <- prcomp(X, center = FALSE, scale. = FALSE)
+
+# Proportion of variance explained
+PVE <- pca$sdev^2 / sum(pca$sdev^2)
+
+scree_data <- data.frame(
+  PC = 1:30,
+  percent = 100 * PVE
+)
+head(scree_data)
+
+graphics::barplot(
+  scree_data$percent,
+  names.arg = scree_data$PC,
+  xlab = "Principal component",
+  ylab = "Variance explained (%)",
+  main = "Scree Plot",
+  col = "steelblue"
+)
+
+r70 <- which(cumsum(PVE) >= 0.70)[1]
+r90 <- which(cumsum(PVE) >= 0.90)[1]
+
+cat("To achieve 70% variance explained, we need", r70, "PCs.\n")
+cat("To achieve 90% variance explained, we need", r90, "PCs.\n")
+```
+
+The scree plot shows that the proportion of variance explained decreases rapidly for the first few principal components before gradually flattening. The first two principal components together explain approximately 41.44% of the total variance.
+
+We choose to examine the first six principal components as they retain approximately 70.84% of the total variance while substantially reducing the dimensionality from 30 to 6. However, the number of retained PCs does not necessarily correspond to the number of underlying personality traits, since each component may combine facets from multiple personality groups.
+
+#### PCA Biplot
+
+To visualize the relationships among the personality facets, we first examine the PCA biplot of PC1 and PC2. Since plotting all 145,388 respondents would result in substantial overplotting, we randomly select 2,000 respondents for visualization.
+
+```{r}
+set.seed(437)
+
+# Randomly sample 2,000 respondents
+idx <- sample(nrow(pca$x), 2000)
+
+# Create a PCA object containing sampled scores
+pca_sample <- pca
+pca_sample$x <- pca$x[idx, , drop = FALSE]
+
+# PC1-PC2 biplot
+autoplot(
+  pca_sample,
+  x = 1,
+  y = 2,
+  loadings = TRUE,
+  loadings.label = TRUE,
+  loadings.label.size = 3
+)
+```
+The PCA biplot shows the respondents' scores on PC1 and PC2, together with the loading vectors of the 30 personality facets. However, the plot is highly crowded, making it difficult to identify clear patterns or distinct clusters.
+
+Despite this limitation, we observe that several facets within the same personality group have similar arrow orientations. In particular, many Neuroticism facets point toward the right, while Extraversion and Conscientiousness facets tend to point toward the lower-left and upper-left, respectively.
+
+Since the first two PCs explain only approximately 41.44% of the total variance, the biplot provides a limited view of the relationships among the facets. Therefore, we examine the loading heatmap across the first six PCs for a more detailed interpretation.
+
+#### Principal Component Loading Heatmap
+
+To investigate the relationships among personality facets beyond the first two principal components, we visualize the loading matrix for the first six PCs using a heatmap.
+
+```{r}
+# Loading matrix for the first six PCs
+L <- pca$rotation[, 1:6]
+
+df <- data.frame(as.table(L))
+colnames(df) <- c("Facet", "PC", "Loading")
+
+# Identify theoretical Big Five trait groups
+df$Trait <- factor(
+  substr(df$Facet, 1, 1),
+  levels = c("N", "E", "O", "A", "C")
+)
+
+ggplot(df, aes(x = PC, y = Facet, fill = Loading)) +
+  geom_tile(color = "white") +
+  facet_grid(
+    Trait ~ .,
+    scales = "free_y",
+    space = "free_y"
+  ) +
+  scale_fill_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 0
+  ) +
+  labs(
+    title = "PCA Loading Matrix",
+    x = "Principal Component",
+    y = "Personality Facet"
+  )
+```
+
+The directions of principal components are not unique, since multiplying an eigenvector by -1 produces an equally valid principal component. Therefore, the signs of individual loadings have no inherent meaning. Instead, we focus on their relative signs and magnitudes. Facets with opposite loading signs contribute in opposite directions along a principal component, while larger absolute loadings indicate stronger contributions to that component.
+
+The loading heatmap allows us to compare the contributions of all 30 facets across the first six principal components. Facets with similar loading patterns across these components tend to contribute to similar directions of variation, which may provide evidence of relationships within the theoretical personality groups.
+
+#### Interpretation of Principal Component Loadings
+
+To identify the most influential facets for each component, we examine the five loadings with the largest absolute values.
+
+```{r}
+# Five largest absolute loadings for each PC
+top_loadings <- t(sapply(1:6, function(j) {
+  idx <- order(abs(L[, j]), decreasing = TRUE)[1:5]
+
+  paste0(
+    rownames(L)[idx],
+    " (",
+    sprintf("%+.3f", L[idx, j]),
+    ")"
+  )
+}))
+
+rownames(top_loadings) <- paste0("PC", 1:6)
+colnames(top_loadings) <- paste0("Rank ", 1:5)
+
+knitr::kable(
+  top_loadings,
+  caption = "Five Largest Absolute Loadings for Each Principal Component"
+)
+```
+
+The main patterns observed are:
+
+- **PC1:** Primarily represents Neuroticism, with the largest positive loadings coming from N3 (Depression), N4 (Self-Consciousness), N6 (Vulnerability), and N1 (Anxiety). In contrast, E1 (Friendliness) has a negative loading, suggesting that PC1 contrasts Neuroticism with Friendliness.
+
+- **PC2:** Mainly contrasts Extraversion facets with Conscientiousness and Agreeableness facets. E5 (Excitement Seeking) and E2 (Gregariousness) have negative loadings, while C6 (Cautiousness), C2 (Orderliness), and A2 (Morality) have positive loadings.
+
+- **PC3:** Mainly captures a combination of Agreeableness and Openness facets. The largest absolute loadings come from A6 (Sympathy), A3 (Altruism), O3 (Emotionality), A4 (Cooperation), and O2 (Artistic Interests), all contributing in the same direction.
+
+- **PC4:** Combines Neuroticism and Conscientiousness facets. The strongest loadings include N2 (Anger), C2 (Orderliness), N1 (Anxiety), C5 (Self-Discipline), and C4 (Achievement-Striving), suggesting that this component captures variation involving both personality groups.
+
+- **PC5:** Primarily represents Openness, with O5 (Intellect) having the largest absolute loading (0.530), followed by O1 (Imagination), O6 (Liberalism), and O2 (Artistic Interests). E2 (Gregariousness) also contributes substantially but in the opposite direction.
+
+- **PC6:** Contains contributions from several personality groups. The strongest loadings come from A5 (Modesty), E5 (Excitement Seeking), C5 (Self-Discipline), O4 (Adventurousness), and N3 (Depression). Unlike PC5, this component does not appear to be dominated by a single theoretical personality trait.
+
+Overall, these loading patterns suggest that some principal components are primarily associated with particular Big Five traits, especially PC1 with Neuroticism and PC5 with Openness. However, several components contain substantial contributions from facets belonging to different personality groups, indicating that the principal components do not correspond directly to the five theoretical personality traits.
+
+#### Conclusion
+
+The first six principal components explain approximately 70.84% of the total variance, demonstrating that PCA can substantially reduce the dimensionality of the 30 personality facets.
+
+The loading patterns reveal similarities among certain facets, including facets from different Big Five personality categories. However, PCA does not directly determine the number of underlying groups, and the principal components do not necessarily correspond to distinct personality groups.
+
+Therefore, PCA alone cannot establish whether the 30 facets form exactly five broad groups or whether these groups align with the Big Five model. Further investigation using Factor Analysis is needed to examine the underlying personality structure.
 
 ### 4.2 FA
 
