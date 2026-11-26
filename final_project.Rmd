@@ -1,0 +1,668 @@
+---
+title: "STA437 Final Project"
+author: "Arno Peng, Max Chen"
+date: "`r Sys.Date()`"
+output:
+  pdf_document: 
+    latex_engine: xelatex
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+# Only showing the output instead of raw code
+knitr::opts_chunk$set(echo = FALSE, warning=FALSE)
+```
+
+## Abstract
+
+## 1. Introduction
+
+Personality plays an important role in understanding how individuals think, feel, and behave. Over time, researchers have developed various models to describe and measure individual differences in personality. Among these, the Five-Factor Model (FFM), commonly known as the Big Five personality model, is one of the most widely used frameworks in personality research. It describes personality through five broad traits: Neuroticism, Extraversion, Openness to Experience, Agreeableness, and Conscientiousness. Each of these traits can be further divided into six more specific characteristics, known as facets, resulting in a total of 30 personality facets.
+
+Although the Big Five model provides an established framework for understanding personality, an important question is whether the relationships among observed personality characteristics support these five broad dimensions. In practice, different personality facets may be strongly correlated with one another, even when they belong to different theoretical traits. As a result, the underlying structure of personality may not always align perfectly with the predefined five-factor classification. Examining these relationships can help us better understand how personality characteristics are organized and whether the proposed dimensions adequately describe the observed patterns.
+
+The primary research question of this study is: **Do the 30 personality facets form five broad groups, as suggested by the Big Five personality model?** Specifically, we aim to investigate whether the observed relationships among personality facets can be explained by five underlying dimensions and whether these dimensions correspond to the theoretical personality traits. We also examine whether certain facets are associated with multiple dimensions rather than belonging clearly to a single group.
+
+To address this question, we use two multivariate statistical methods: Principal Component Analysis (PCA) and Exploratory Factor Analysis (EFA). PCA is used to explore the main directions of variation among the personality facets, while EFA is used to investigate their underlying common factor structure. By comparing the results of these two approaches, we aim to evaluate how well the theoretical five-factor model represents the relationships observed in the data.
+
+Through this study, we aim to provide a data-driven assessment of the Big Five personality structure. Rather than assuming that the five theoretical dimensions are necessarily supported, we investigate whether the observed relationships among personality facets are consistent with this classification and identify potential deviations. The findings may provide further insight into the organization of personality characteristics and demonstrate how multivariate statistical methods can be used to study underlying structures in complex data.
+
+\newpage
+
+## 2. Data Description
+
+### 2.1 Data Source
+
+The dataset used in this study was adapted from Johnson's (2014) personality research and provided as part of the STA437 final project at the University of Toronto. It contains responses from 145,388 individuals who completed the International Personality Item Pool NEO-300 (IPIP-NEO-300) questionnaire online between January 31, 2001, and May 16, 2011. Participation was voluntary, with respondents rating how accurately 300 statements described their everyday thoughts, feelings, and behaviours on a five-point scale. The questionnaire measures five broad personality traits: Neuroticism, Extraversion, Openness to Experience, Agreeableness, and Conscientiousness. Each trait consists of six more specific facets, with ten questionnaire items contributing to each facet score. The provided dataset includes 30 aggregated personality facet scores and ten demographic and response-related variables, such as age, sex, country, and questionnaire completion date. Only respondents who completed all 300 items were retained in the dataset.
+
+
+```{r include=FALSE}
+# Install packages
+if (!requireNamespace("kableExtra", quietly = TRUE)) {
+  install.packages("kableExtra", repos = "http://cran.us.r-project.org")
+}
+if (!requireNamespace("MASS", quietly = TRUE)) {
+  install.packages("MASS", repos = "http://cran.us.r-project.org")
+}
+
+if (!requireNamespace("ggplot2", quietly = TRUE)) {
+  install.packages("ggplot2", repos = "http://cran.us.r-project.org")
+}
+
+if (!requireNamespace("plotly", quietly = TRUE)) {
+  install.packages("plotly", repos = "http://cran.us.r-project.org")
+}
+
+if (!requireNamespace("ggfortify", quietly = TRUE)) {
+  install.packages("ggfortify", repos = "http://cran.us.r-project.org")
+}
+
+
+if (!requireNamespace("stringr", quietly = TRUE)) {
+  install.packages("stringr", repos = "http://cran.us.r-project.org")
+}
+ 
+
+# Load packages
+library(tidyverse)
+library(dplyr)
+library(knitr)
+library(kableExtra)
+library(MASS)
+library(ggplot2)
+library(viridis)
+library(ggfortify)
+library(plotly)
+library(stringr)
+
+barplot = function(values){
+  n = length(values)
+  df = data.frame(value = values,  index = 1:n)
+  ggplot(df, aes(index, value, fill = value)) + 
+    geom_bar(color = "black", stat = "identity")+
+    scale_fill_gradient2(low="#619CFF", mid="white", high="#F8766D")+
+    theme_bw()+
+    theme(legend.position = "none")
+}
+
+heatmap = function(A, addnames = FALSE){
+  library(ggplot2)
+  n = nrow(A)
+  p = ncol(A)
+  rn = rownames(A)
+  cn = colnames(A)
+  if(is.null(rn)) rn = as.character(1:n)
+  if(is.null(cn)) cn = as.character(1:p)
+  df = data.frame(
+    value = c(A),
+    i = rep(1:n, times = p),
+    j = rep(1:p, each = n),
+    rowlab = factor(rep(rn, times = p), levels = rev(rn)),   # reversed order here
+    collab = factor(rep(cn, each = n), levels = cn)
+    )
+
+  plt = ggplot(df, aes(x = collab, y = rowlab, fill = value)) +
+    geom_tile() +
+    geom_text(
+      aes(label = sprintf("%.2f", value)),
+      size = 3,
+      color = "black"
+      ) +
+    scale_fill_gradient2(low = "#619CFF", mid = "white", high = "#F8766D")
+
+  if(addnames) return(plt +
+        theme_minimal() +
+        theme(axis.title = element_blank(), axis.text.x = element_text(angle = 45, hjust = 1, vjust = 1), axis.text.y = element_text()))
+  else return(plt +
+        theme_void() +
+        theme(legend.position = "none"))
+}
+
+Fnorm = function(A) return(sqrt(sum(A^2)))
+```
+
+```{r include=FALSE}
+data <- read.csv("johnson2014_ipip300_facets.csv")
+
+head(data) %>%
+  knitr::kable(digits = 1, caption = "First six observations")
+```
+
+### 2.2 Data Preprocessing
+
+The original dataset contains **`r nrow(data)`** respondents and **`r ncol(data)`** variables, including 30 personality facet scores and 10 demographic and response-related variables. Since this study focuses on the underlying structure of personality traits, demographic and response-related variables, such as age, sex, country, and questionnaire completion time, were excluded from the analysis. Only the 30 personality facet scores were retained.
+
+To simplify the analysis and improve readability, the facet variable names were shortened by removing the descriptive text after the underscore. For example, N1_Anxiety was renamed to N1, while retaining the original facet numbering and personality trait prefixes. The variables were then sorted in alphanumeric order to organize the facets consistently across the five personality traits.
+
+```{r, eval=FALSE, include=FALSE}
+missing_summary <- data.frame(
+  variable = names(data),
+  missing = colSums(is.na(data))
+)
+
+missing_summary %>%
+  arrange(desc(missing)) %>%
+  knitr::kable()
+
+# Check duplicate entries
+sum(duplicated(data$Respondent_ID))
+
+# Check only facet columns in the original data
+names(data)[sapply(data, function(x) {
+  is.numeric(x) && any(x < 10 | x > 50, na.rm = TRUE)
+}) & grepl("^[NEOAC][1-6]_", names(data))]
+```
+
+
+```{r, include=FALSE}
+
+# Dropping demographic columns
+cleaned_data = data %>%
+  dplyr::select(
+    -Respondent_ID, -Sex, -Age_Years, 
+    -Completion_Second, -Completion_Minute, 
+    -Completion_Hour,	-Completion_Day, 
+    -Completion_Month, -Completion_Year, 
+    -Country)
+
+# Rename remaining columns
+strip_after_underscore <- function(df) {
+  df %>%
+    rename_with(
+      .fn = ~ sub("_.*", "", .x),
+    )
+}
+
+# Sort the columns
+sort_cols_alphanumeric <- function(df) {
+  df %>%
+    select(
+      all_of(
+        str_sort(names(.), numeric = TRUE)
+        )
+      )
+}
+
+cleaned_data <- strip_after_underscore(cleaned_data)
+cleaned_data <- sort_cols_alphanumeric(cleaned_data)
+
+X = cleaned_data
+
+X = scale(X, scale = F, center = T)
+```
+
+Missing values were examined across all variables. There are no missing values were found in the dataset Therefore, no observations were removed or imputed. We also confirmed that there were no duplicate records. All facet scores were within the expected range of 10 to 50, and no additional transformations or outlier removal were performed.
+
+Finally, the retained variables were centered by subtracting their respective sample means. Since our subsequent PCA and factor analysis are based on the correlation matrix, differences in variable variances are accounted for in the analysis. The resulting data matrix contains **`r nrow(cleaned_data)`** observations and **`r ncol(cleaned_data)`** personality facet variables.
+
+### 2.3 Exploratory Data Analysis
+
+Data summary / descriptive table chunk
+
+From the correlation heatmap, we are able to observe 5 representative blocks along the diagonal, one for each broad personality trait, that has high correlations. This would be evidence supporting that the five factor model is a reasonable choice.
+
+```{r, include=TRUE}
+R = cor(X)
+#heatmap(R, addnames = T)
+
+# edits -Arno
+cor_df <- as.data.frame(as.table(R))
+colnames(cor_df) <- c("Facet1", "Facet2", "Correlation")
+
+cor_df$Facet1 <- factor(
+  cor_df$Facet1,
+  levels = rev(rownames(R))
+)
+
+cor_df$Facet2 <- factor(
+  cor_df$Facet2,
+  levels = colnames(R)
+)
+
+ggplot(cor_df, aes(x = Facet2, y = Facet1, fill = Correlation)) +
+  geom_tile() +
+  geom_vline(xintercept = c(6.5, 12.5, 18.5, 24.5),
+             color = "grey40", linewidth = 0.4) +
+  geom_hline(yintercept = c(6.5, 12.5, 18.5, 24.5),
+             color = "grey40", linewidth = 0.4) +
+  scale_fill_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 0,
+    limits = c(-1, 1)
+  ) +
+  coord_fixed() +
+  labs(
+    title = "Correlation Matrix of Personality Facets",
+    x = NULL,
+    y = NULL
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.x = element_text(angle = 60, hjust = 1, size = 7),
+    axis.text.y = element_text(size = 7),
+    panel.grid = element_blank(),
+    plot.title = element_text(hjust = 0.5)
+  )
+```
+
+## 3 Methodology
+
+## 3.1 Principal Component Analysis
+
+Principal Component Analysis (PCA) is a dimensionality reduction technique that transforms the original variables into a smaller set of orthogonal principal components while preserving as much of the total variance as possible.
+
+In our analysis, we apply PCA to the 30 personality facets. Since all facet scores are measured on the same scale from 10 to 50, we center each variable by subtracting its sample mean without standardizing its variance. Therefore, our PCA is based on the sample covariance matrix rather than the correlation matrix.
+
+Let \(X_c\in\mathbb{R}^{n\times30}\) denote the centered data matrix, where \(n\) is the number of respondents. The sample covariance matrix is given by
+
+$$
+S=\frac{X_c^TX_c}{n-1}
+$$
+
+We perform PCA using the `prcomp()` function in R, which applies Singular Value Decomposition (SVD) to the centered data matrix:
+
+$$
+X_c=UDV^T
+$$
+
+The sample covariance matrix can therefore be expressed as
+
+$$
+\begin{aligned} S &= \frac{X_c^TX_c}{n-1}= \frac{VDU^TUDV^T}{n-1}= V\frac{D^2}{n-1}V^T \end{aligned}
+$$
+
+Since \(U^TU=I\), this is also the eigen-decomposition of the sample covariance matrix. Therefore, the columns of \(V\) are the principal component directions, and the corresponding eigenvalues are
+
+$$
+\lambda_j=\frac{d_j^2}{n-1}
+$$
+
+where \(d_j\) is the \(j\)-th singular value.
+
+Let \(V_k\) contain the eigenvectors corresponding to the \(k\) largest eigenvalues of the sample covariance matrix. The principal component scores are calculated as
+
+$$
+Z_k=X_cV_k
+$$
+
+Each column of \(Z_k\) represents a principal component, and each respondent's score is determined by a linear combination of their centered facet scores. The coefficients of these combinations are obtained from the eigenvectors, also called PCA loadings. Specifically, the score of respondent \(i\) on principal component \(k\) is
+
+$$
+z_{ik}=\sum_{j=1}^{30}(x_{ij}-\bar{x}_j)v_{jk}
+$$
+
+where \(x_{ij}\) is respondent \(i\)'s score on facet \(j\), \(\bar{x}_j\) is the sample mean of facet \(j\), and \(v_{jk}\) is the corresponding loading.
+
+To determine a suitable number of principal components, we examine the scree plot and the cumulative proportion of variance explained (PVE). The cumulative PVE of the first \(k\) principal components is calculated as
+
+$$
+\mathrm{PVE}(k)=
+\frac{\sum_{j=1}^{k}\lambda_j}
+{\sum_{j=1}^{30}\lambda_j}
+$$
+
+We then investigate the loading matrix to identify the personality facets that contribute most strongly to each component. By comparing these loading patterns with the theoretical Big Five personality groups, we assess whether the principal components reflect individual personality traits or combinations of multiple traits.
+
+## 3.2 Factor Analysis
+
+Factor analysis (FA) is a statistical method used to explain the correlations among observed variables through a smaller number of unobserved latent factors. In contrast to PCA, which aims to explain the total variance of the data, FA separates the variation shared among variables from the variation specific to each variable. Let $X \in \mathbb{R}^p$ be a centered random vector of observed variables. The factor model is
+
+$$
+X = Lz + \varepsilon,
+$$
+
+where $L \in \mathbb{R}^{p \times r}$ is the factor loading matrix, $z \in \mathbb{R}^r$ is the vector of latent factors, and $\varepsilon \in \mathbb{R}^p$ is the vector of unique errors. Under the orthogonal factor model, we assume
+
+$$
+E(z)=0, \qquad \operatorname{Var}(z)=I_r,
+$$
+
+$$
+E(\varepsilon)=0, \qquad \operatorname{Var}(\varepsilon)=\Psi, \qquad
+\operatorname{Cov}(z,\varepsilon)=0,
+$$
+
+where $\Psi=\operatorname{diag}(\psi_1,\ldots,\psi_p)$. These assumptions give the covariance decomposition
+
+$$
+\Sigma = LL^\top + \Psi.
+$$
+
+We estimate the factor loadings and unique variances using maximum likelihood estimation (MLE). Assuming that $z \sim N_r(0,I_r)$ and $\varepsilon \sim N_p(0,\Psi)$ are independent, the observed vector follows
+
+$$
+X \sim N_p(0,LL^\top+\Psi).
+$$
+
+As shown in the lecture, the MLEs of $L$ and $\Psi$ minimize
+
+$$
+\log\det(LL^\top+\Psi)
++ \operatorname{tr}\left[(LL^\top+\Psi)^{-1}S\right],
+$$
+
+where $S$ denotes the sample covariance matrix. We fit the model using the `factanal()` function in R, which uses the correlation matrix of the observed variables.
+
+We consider the PCA scree plot as an initial guide for selecting the number of factors $r$, and assess candidate factor models by comparing how well their fitted correlation matrices approximate the observed correlation matrix. For a fitted orthogonal model, the estimated correlation matrix is
+
+$$
+\widehat{R}_r=\widehat{L}_r\widehat{L}_r^\top+\widehat{\Psi}_r.
+$$
+
+We assess the approximation using the Frobenius norm $\lVert R-\widehat{R}_r\rVert_F$, together with model fit and the interpretability of the resulting factors.
+
+The factor loading matrix is not unique: for an orthogonal matrix $Q$ satisfying $Q^\top Q=I_r$, the rotated loading matrix $\widetilde{L}=LQ$ satisfies
+
+$$
+\widetilde{L}\widetilde{L}^\top=LL^\top.
+$$
+
+We use Varimax rotation, as introduced in the lecture, to obtain a simpler loading pattern with many loadings near zero and a smaller number of large loadings. This rotation preserves the orthogonal model assumption that the factors are uncorrelated.
+
+Finally, we evaluate the factor structure through the rotated loadings, communalities, and uniquenesses. The communality of variable $i$ is
+
+$$
+h_i=\sum_{j=1}^{r} l_{ij}^2,
+$$
+
+and its total variance is $\Sigma_{ii}=h_i+\psi_i$. The overall proportion of variance explained by common factors is
+
+$$
+\frac{\lVert L\rVert_F^2}{\operatorname{tr}(\Sigma)}.
+$$
+
+We use the rotated loadings to examine whether the estimated factors align with the five personality trait groups, and to identify facets with weak loadings or loadings on more than one factor.
+
+
+## 4 Results
+
+### 4.1 PCA
+
+#### Explained Variance and Selection of Principal Components
+
+We first examine the scree plot to determine how many principal components are needed to summarize the variation in the 30 personality facets.
+
+```{r}
+# PCA on the already centered data matrix
+pca <- prcomp(X, center = FALSE, scale. = FALSE)
+
+# Proportion of variance explained
+PVE <- pca$sdev^2 / sum(pca$sdev^2)
+
+scree_data <- data.frame(
+  PC = 1:30,
+  percent = 100 * PVE
+)
+
+knitr::kable(
+  head(scree_data),
+  digits = 2,
+  col.names = c("Principal Component", "Variance Explained (%)"),
+  caption = "Variance Explained by the First Six Principal Components"
+)
+
+graphics::barplot(
+  scree_data$percent,
+  names.arg = scree_data$PC,
+  xlab = "Principal component",
+  ylab = "Variance explained (%)",
+  main = "Scree Plot",
+  col = "steelblue"
+)
+
+r70 <- which(cumsum(PVE) >= 0.70)[1]
+r90 <- which(cumsum(PVE) >= 0.90)[1]
+
+cat("To achieve 70% variance explained, we need", r70, "PCs.\n")
+cat("To achieve 90% variance explained, we need", r90, "PCs.\n")
+```
+
+The scree plot shows that the proportion of variance explained decreases rapidly for the first few principal components before gradually flattening. The first two principal components together explain approximately 41.44% of the total variance.
+
+We choose to examine the first six principal components as they retain approximately 70.84% of the total variance while substantially reducing the dimensionality from 30 to 6. However, the number of retained PCs does not necessarily correspond to the number of underlying personality traits, since each component may combine facets from multiple personality groups.
+
+#### PCA Biplot
+
+To visualize the relationships among the personality facets, we first examine the PCA biplot of PC1 and PC2. Since plotting all 145,388 respondents would result in substantial overplotting, we randomly select 2,000 respondents for visualization.
+
+```{r}
+set.seed(437)
+
+# Randomly sample 2,000 respondents
+idx <- sample(nrow(pca$x), 2000)
+
+# Create a PCA object containing sampled scores
+pca_sample <- pca
+pca_sample$x <- pca$x[idx, , drop = FALSE]
+
+# PC1-PC2 biplot
+autoplot(
+  pca_sample,
+  x = 1,
+  y = 2,
+  loadings = TRUE,
+  loadings.label = TRUE,
+  loadings.label.size = 3
+)
+```
+The PCA biplot displays respondents' scores on PC1 and PC2, together with the loading vectors of the 30 personality facets. Although the plot is crowded, several facets belonging to the same Big Five trait have similar arrow orientations. In particular, many Neuroticism facets point toward the right, while Extraversion and Conscientiousness facets generally point toward the lower-left and upper-left, respectively.
+
+However, the first two PCs explain only approximately 41.44% of the total variance, and the overlapping arrows make detailed interpretation difficult. Therefore, we examine the loading heatmap across additional principal components to better understand the relationships among the facets.
+
+#### Principal Component Loading Heatmap
+
+To investigate the relationships among personality facets beyond the first two principal components, we visualize the loading matrix for the first 17 PCs using a heatmap.
+
+```{r}
+# Loading matrix for the first 17 PCs
+L <- pca$rotation[, 1:17]
+
+df <- data.frame(as.table(L))
+colnames(df) <- c("Facet", "PC", "Loading")
+
+# Identify theoretical Big Five trait groups
+df$Trait <- factor(
+  substr(df$Facet, 1, 1),
+  levels = c("N", "E", "O", "A", "C")
+)
+
+ggplot(df, aes(x = PC, y = Facet, fill = Loading)) +
+  geom_tile(color = "white") +
+  facet_grid(
+    Trait ~ .,
+    scales = "free_y",
+    space = "free_y"
+  ) +
+  scale_fill_gradient2(
+    low = "blue",
+    mid = "white",
+    high = "red",
+    midpoint = 0
+  ) +
+  labs(
+    title = "PCA Loading Matrix",
+    x = "Principal Component",
+    y = "Personality Facet"
+  )
+```
+
+The directions of principal components are not unique, since multiplying an eigenvector by -1 produces an equally valid principal component. Therefore, the signs of individual loadings have no inherent meaning. Instead, we focus on their relative signs and magnitudes. Facets with opposite loading signs contribute in opposite directions along a principal component, while larger absolute loadings indicate stronger contributions to that component.
+
+The loading heatmap allows us to compare the contributions of all 30 personality facets across the first 17 principal components, which together explain approximately 90% of the total variance. We focus primarily on the first six components, while using the remaining components to investigate additional loading patterns.
+
+Facets with similar loading patterns across these components tend to contribute to similar directions of variation, which may provide evidence of relationships within the theoretical personality groups.
+
+#### Interpretation of Principal Component Loadings
+
+To identify the most influential facets for each component, we examine the five loadings with the largest and smallest values.
+
+```{r}
+# five largest loadings for each PC
+top_loadings <- t(sapply(1:17, function(j) {
+  idx <- order((L[, j]), decreasing = TRUE)[1:5]
+
+  paste0(
+    rownames(L)[idx],
+    " (",
+    sprintf("%+.3f", L[idx, j]),
+    ")"
+  )
+}))
+
+rownames(top_loadings) <- paste0("PC", 1:17)
+colnames(top_loadings) <- paste0("Rank ", 1:5)
+
+knitr::kable(
+  top_loadings,
+  caption = "Five Largest Loadings for Each Principal Component"
+)
+
+# 5 smallest loadings for each PC
+bottom_loadings <- t(sapply(1:17, function(j) {
+  idx <- order(L[, j], decreasing = FALSE)[1:5]
+
+  paste0(
+    rownames(L)[idx],
+    " (",
+    sprintf("%+.3f", L[idx, j]),
+    ")"
+  )
+}))
+
+rownames(bottom_loadings) <- paste0("PC", 1:17)
+colnames(bottom_loadings) <- paste0("Rank ", 1:5)
+
+knitr::kable(
+  bottom_loadings,
+  caption = "Five Smallest Loadings for Each Principal Component"
+)
+
+```
+
+The main patterns observed are:
+
+- **PC1:** Primarily contrasts Neuroticism with Extraversion and Conscientiousness. The largest positive loadings belong to Neuroticism facets, including N3 (Depression), N4 (Self-Consciousness), and N6 (Vulnerability), while the strongest negative loadings include E1 (Friendliness), E2 (Gregariousness), and C5 (Self-Discipline).
+
+- **PC2:** Mainly contrasts Extraversion with Conscientiousness and Agreeableness. C6 (Cautiousness), C2 (Orderliness), and A2 (Morality) have the largest positive loadings, while E5 (Excitement Seeking) and E2 (Gregariousness) have the strongest negative loadings.
+
+- **PC3:** Primarily captures variation involving Agreeableness and Openness facets. A6 (Sympathy), A3 (Altruism), O3 (Emotionality), A4 (Cooperation), and O2 (Artistic Interests) have strong negative loadings. In contrast, the positive loadings are relatively small, suggesting that this component is mainly characterized by facets on its negative side.
+
+- **PC4:** Mainly involves Neuroticism and Conscientiousness, with strong negative loadings for N2 (Anger), C2 (Orderliness), N1 (Anxiety), C5 (Self-Discipline), and C4 (Achievement-Striving). O6 (Liberalism) and A4 (Cooperation) have the largest positive loadings, although their magnitudes are considerably smaller.
+
+- **PC5:** Primarily contrasts Openness with Extraversion. Five of the largest positive loadings belong to Openness facets, particularly O5 (Intellect), O1 (Imagination), and O6 (Liberalism). Meanwhile, E2 (Gregariousness) and E1 (Friendliness) have the strongest negative loadings. This component shows a relatively clear association with Openness.
+
+- **PC6:** Contains contributions from several personality categories. A5 (Modesty) and E5 (Excitement Seeking) have the strongest negative loadings, while C6 (Cautiousness), A1 (Trust), and E3 (Assertiveness) have the largest positive loadings. The mixture of facets suggests that PC6 does not correspond clearly to a single Big Five trait.
+
+Overall, PC1 and PC5 show relatively strong associations with Neuroticism and Openness, respectively, while the other components combine facets from multiple Big Five categories. Although some facets within the same personality category exhibit similar loading patterns, the principal components do not correspond directly to five distinct personality traits.
+
+#### Conclusion
+
+The first six principal components explain approximately 70.84% of the total variance in the 30 personality facets, demonstrating that PCA can substantially reduce the dimensionality of the dataset while retaining a considerable proportion of its variation.
+
+The loading patterns reveal that certain components are strongly associated with particular Big Five traits, especially PC1 with Neuroticism and PC5 with Openness. However, several components also contain substantial contributions from facets belonging to different personality categories, indicating that the relationships among the facets are more complex than a simple one-to-one correspondence between principal components and the five theoretical traits.
+
+Therefore, although PCA reveals similarities among some personality facets, it cannot directly determine whether the 30 facets form five underlying groups. We further investigate this question using Factor Analysis to assess whether the underlying factors align with the Big Five personality model.
+
+### 4.2 FA
+
+Since from figure (PCA scree plot), it shows after the first 6 loadings, the PVE explained decreases dramatically and those 6 PCs explains over 90% of the variance, so we will use 6 latent factors for our factor analysis.  
+
+We fit the factor analysis model with 6 latent factors and with varimax rotation so the estimated loadings will be easier to interpret. We obtain the below loadings from this model
+
+
+```{r, include=FALSE}
+r = 6
+
+FA_MLE = factanal(X, factors = r, rotation = "varimax")
+
+Lmle = FA_MLE$loadings
+psimle = FA_MLE$uniquenesses
+
+Rhat_mle = Lmle %*% t(Lmle) + diag(psimle)
+
+reconstruction_error = Fnorm(R - Rhat_mle) / Fnorm(R)
+
+# Convert loadings to a regular data frame
+Lmle_table = as.data.frame(unclass(Lmle))
+```
+
+
+```{r}
+
+# Create a red-white-green color scale
+heatmap(unclass(Lmle), addnames = TRUE)
+```
+
+As we can see from the plot, Factor 1 captures Neuroticism, Factor 2 captures Agreeableness, Factor 3 captures Conscientiousness, Factor 6 captures Openness. 
+
+However, Extraversion does not appear to be represented by a single factor, instead it is splitted into two factors, Factor 4 and Factor 5. Some of other factors also shows weight from other traits. For example, Factor 1 also has high O3 and Factor 3 has high E4. 
+
+It is broadly consistent with the big five model, despite the fact that it also exhibit cross broad trait behavior. 
+
+```{r, include=FALSE}
+
+```
+
+It has a reconstruction error of **`r round(reconstruction_error, 4)`**.
+
+From figure (), we can see that Factor 2 clearly seperates Agreeableness, and Factor 1 seperates Neuroticism as well as O3 as we observed in the loadings. 
+
+```{r}
+
+data.frame(
+  unclass(Lmle[, 1:2]),
+  name = rownames(Lmle),
+  group = substr(rownames(Lmle), 1, 1)
+) %>%
+  ggplot(aes(Factor1, Factor2, label = name, color = group)) +
+  geom_text() +
+  theme_bw()
+
+```
+
+We compare Factor 3 vs Factor 4 in figure (), and we see Factor 3 well separates conscientiousness where E4 is also being represented by Factor 3, Factor 4 seperates the rest of the E traits. 
+
+```{r}
+
+data.frame(
+  unclass(Lmle[, c(3, 4)]),
+  name = rownames(Lmle),
+  group = substr(rownames(Lmle), 1, 1)
+) %>%
+  ggplot(aes(Factor3, Factor4, label = name, color = group)) +
+  geom_text() +
+  theme_bw()
+```
+
+In the last factor figure, we can see that Factor 5 seems to seperate partial of E and C traits, E5 and C6 and Factor 6 seperates O traits well, concide with our observation. 
+
+```{r}
+
+data.frame(
+  unclass(Lmle[, c(5, 6)]),
+  name = rownames(Lmle),
+  group = substr(rownames(Lmle), 1, 1)
+) %>%
+  ggplot(aes(Factor5, Factor6, label = name, color = group)) +
+  geom_text() +
+  theme_bw()
+```
+
+
+## 5 Discussion
+
+interesting...
+
+## 6 Reference 
+
+- Tuzhilina, E. (2026a). Lecture 3 [Lecture slides]. University of Toronto. https://q.utoronto.ca/courses/463367/files/folder/Lecture%20notes?preview=45869691
+
+- Tuzhilina, E. (2026b). Lecture 4 [Lecture slides]. University of Toronto. https://q.utoronto.ca/courses/463367/files/folder/Lecture%20notes?preview=45247631
+
+- Tuzhilina, E. (2026c). Lecture 5 [Lecture slides]. University of Toronto. https://q.utoronto.ca/courses/463367/files/folder/Lecture%20notes?preview=45443399
+
+- Tuzhilina, E. (2026d). Lecture 6 [Lecture slides]. University of Toronto. https://q.utoronto.ca/courses/463367/files/folder/Lecture%20notes?preview=45546053
+
+- Johnson, J. A. (2014). Measuring thirty facets of the Five Factor Model with a 120-item public domain inventory: Development of the IPIP-NEO-120. Journal of Research in Personality, 51, 78–89. https://doi.org/10.1016/j.jrp.2014.05.003
