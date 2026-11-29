@@ -3,9 +3,16 @@ title: "STA437 Final Project"
 author: "Arno Peng, Max Chen"
 date: "`r Sys.Date()`"
 output:
-  pdf_document: 
+  pdf_document:
     latex_engine: xelatex
   html_document: default
+
+fontsize: 12pt
+geometry: margin=1in
+
+header-includes:
+  - \usepackage{setspace}
+  - \onehalfspacing
 ---
 
 ```{r setup, include=FALSE}
@@ -453,11 +460,11 @@ However, the first two PCs explain only approximately 41.44% of the total varian
 
 #### Principal Component Loading Heatmap
 
-To investigate the relationships among personality facets beyond the first two principal components, we visualize the loading matrix for the first 17 PCs using a heatmap.
+To investigate the relationships among personality facets beyond the first two principal components, we visualize the loading matrix for the first **Six PCs** using a heatmap.
 
 ```{r}
-# Loading matrix for the first 17 PCs
-L <- pca$rotation[, 1:17]
+# Loading matrix for the first 6 PCs
+L <- pca$rotation[, 1:6]
 
 df <- data.frame(as.table(L))
 colnames(df) <- c("Facet", "PC", "Loading")
@@ -488,11 +495,9 @@ ggplot(df, aes(x = PC, y = Facet, fill = Loading)) +
   )
 ```
 
-The directions of principal components are not unique, since multiplying an eigenvector by -1 produces an equally valid principal component. Therefore, the signs of individual loadings have no inherent meaning. Instead, we focus on their relative signs and magnitudes. Facets with opposite loading signs contribute in opposite directions along a principal component, while larger absolute loadings indicate stronger contributions to that component.
+To investigate the relationships among personality facets beyond the first two principal components, we visualize the loading matrix for the first six PCs using a heatmap.
 
-The loading heatmap allows us to compare the contributions of all 30 personality facets across the first 17 principal components, which together explain approximately 90% of the total variance. We focus primarily on the first six components, while using the remaining components to investigate additional loading patterns.
-
-Facets with similar loading patterns across these components tend to contribute to similar directions of variation, which may provide evidence of relationships within the theoretical personality groups.
+The loading heatmap allows us to compare the contributions of all 30 personality facets across the first six principal components, which together explain approximately 70.84% of the total variance.
 
 #### Interpretation of Principal Component Loadings
 
@@ -500,7 +505,7 @@ To identify the most influential facets for each component, we examine the five 
 
 ```{r}
 # five largest loadings for each PC
-top_loadings <- t(sapply(1:17, function(j) {
+top_loadings <- t(sapply(1:6, function(j) {
   idx <- order((L[, j]), decreasing = TRUE)[1:5]
 
   paste0(
@@ -511,7 +516,7 @@ top_loadings <- t(sapply(1:17, function(j) {
   )
 }))
 
-rownames(top_loadings) <- paste0("PC", 1:17)
+rownames(top_loadings) <- paste0("PC", 1:6)
 colnames(top_loadings) <- paste0("Rank ", 1:5)
 
 knitr::kable(
@@ -520,7 +525,7 @@ knitr::kable(
 )
 
 # 5 smallest loadings for each PC
-bottom_loadings <- t(sapply(1:17, function(j) {
+bottom_loadings <- t(sapply(1:6, function(j) {
   idx <- order(L[, j], decreasing = FALSE)[1:5]
 
   paste0(
@@ -531,7 +536,7 @@ bottom_loadings <- t(sapply(1:17, function(j) {
   )
 }))
 
-rownames(bottom_loadings) <- paste0("PC", 1:17)
+rownames(bottom_loadings) <- paste0("PC", 1:6)
 colnames(bottom_loadings) <- paste0("Rank ", 1:5)
 
 knitr::kable(
@@ -653,7 +658,15 @@ data.frame(
 
 ## 5 Discussion
 
-interesting...
+The purpose of this study was to investigate whether the 30 personality facets form five broad groups consistent with the Big Five personality model. Overall, our findings provide partial support for this structure.
+
+The correlation heatmap shows five relatively distinct blocks of positive correlations, suggesting that facets within the same personality group tend to vary together. PCA further reveals that the first six principal components explain approximately 70.84% of the total variance. Although PC1 and PC5 are strongly associated with Neuroticism and Openness, respectively, other components combine facets from multiple personality groups. However, PCA identifies directions of maximum variance rather than underlying personality factors.
+
+Factor Analysis provides additional evidence supporting the Big Five structure. Four of the six estimated factors are primarily associated with Neuroticism, Agreeableness, Conscientiousness, and Openness. However, Extraversion is distributed across multiple factors, and several facets exhibit substantial cross-loadings. These findings suggest that the personality structure may be more complex than five clearly separated dimensions.
+
+Several limitations should be considered. The voluntary online sample may not represent the general population, and self-reported personality scores may contain response biases. Additionally, our six-factor model was selected using PCA's variance-explained criterion rather than a direct comparison of alternative factor models. Comparing five-factor and six-factor models would provide stronger evidence about the number of underlying dimensions.
+
+Overall, our results are broadly consistent with the Big Five model but do not conclusively establish that the 30 facets form exactly five underlying groups.
 
 ## 6 Reference 
 
