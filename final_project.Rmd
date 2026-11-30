@@ -2,10 +2,18 @@
 title: "STA437 Final Project"
 author: "Arno Peng, Max Chen"
 date: "`r Sys.Date()`"
+
 output:
-  pdf_document: 
+  pdf_document:
     latex_engine: xelatex
   html_document: default
+
+fontsize: 12pt
+geometry: margin=1in
+
+header-includes:
+  - \usepackage{setspace}
+  - \onehalfspacing
 ---
 
 ```{r setup, include=FALSE}
@@ -25,7 +33,6 @@ To address this question, we use two multivariate statistical methods: Principal
 
 Through this study, we aim to provide a data-driven assessment of the Big Five personality structure. Rather than assuming that the five theoretical dimensions are necessarily supported, we investigate whether the observed relationships among personality facets are consistent with this classification and identify potential deviations. The findings may provide further insight into the organization of personality characteristics and demonstrate how multivariate statistical methods can be used to study underlying structures in complex data.
 
-\newpage
 
 # 2. Data Description
 
@@ -426,7 +433,7 @@ knitr::kable(
 
 ```
 
-```{r scree-plot, echo=FALSE, fig.cap="Scree Plot of Variance Explained by the 30 Principal Components", fig.align="center"}
+```{r scree-plot, echo=FALSE, fig.cap="Scree Plot of Variance Explained by the 30 Principal Components", fig.align="center", fig.width=7, fig.height=3.5, out.width="90%"}
 
 graphics::barplot(
   scree_data$percent,
@@ -477,7 +484,7 @@ pca_sample$x <- pca$x[idx, , drop = FALSE]
 
 ```
 
-```{r pca-biplot, echo=FALSE, fig.cap="PCA Biplot of PC1 and PC2", fig.align="center"}
+```{r pca-biplot, echo=FALSE, fig.cap="PCA Biplot of PC1 and PC2", fig.align="center", fig.width=7, fig.height=4.5, out.width="90%"}
 # PC1-PC2 biplot
 autoplot(
   pca_sample,
@@ -494,11 +501,12 @@ However, as shown in Table 1, the first two principal components explain only ap
 
 ### 4.1.3 Principal Component Loading Heatmap
 
-To investigate the relationships among personality facets beyond the first two principal components, we visualize the loading matrix for the first 17 PCs using a heatmap.
+To investigate the relationships among personality facets beyond the first two principal components, we visualize the loading matrix for the first 6 PCs using a heatmap.
 
-```{r pca-loading-heatmap, echo=FALSE, fig.cap="Principal Component Loading Heatmap", fig.align="center"}
-# Loading matrix for the first 17 PCs
-L <- pca$rotation[, 1:17]
+```{r pca-loading-heatmap, echo=FALSE, fig.cap="Principal Component Loading Heatmap", fig.align="center", fig.width=7, fig.height=4.5, out.width="85%", fig.pos="H"}
+
+# Loading matrix for the first 6 PCs
+L <- pca$rotation[, 1:6]
 
 df <-  data.frame(as.table(L))
 colnames(df) <- c("Facet", "PC", "Loading")
@@ -530,7 +538,7 @@ ggplot(df, aes(x = PC, y = Facet, fill = Loading)) +
 
 The directions of principal components are not unique, since multiplying an eigenvector by -1 produces an equally valid principal component. Therefore, the signs of individual loadings have no inherent meaning. Instead, we focus on their relative signs and magnitudes. Facets with opposite loading signs contribute in opposite directions along a principal component, while larger absolute loadings indicate stronger contributions to that component.
 
-Figure 4 allows us to compare the contributions of all 30 personality facets across the first 17 principal components, which together explain approximately 90% of the total variance. We focus primarily on the first six components, while using the remaining components to investigate additional loading patterns.
+Figure 4 shows the loading patterns of all 30 personality facets across the first six principal components, which explain approximately 70.84% of the total variance. Similar loading patterns may indicate shared directions of variation among personality facets.
 
 Facets with similar loading patterns across these components tend to contribute to similar directions of variation, which may provide evidence of relationships within the theoretical personality groups.
 
@@ -540,7 +548,7 @@ To identify the most influential facets for each component, we examine the five 
 
 ```{r}
 # five largest loadings for each PC
-top_loadings <- t(sapply(1:17, function(j) {
+top_loadings <- t(sapply(1:6, function(j) {
   idx <- order((L[, j]), decreasing = TRUE)[1:5]
 
   paste0(
@@ -551,16 +559,21 @@ top_loadings <- t(sapply(1:17, function(j) {
   )
 }))
 
-rownames(top_loadings) <- paste0("PC", 1:17)
+rownames(top_loadings) <- paste0("PC", 1:6)
 colnames(top_loadings) <- paste0("Rank ", 1:5)
+
 
 knitr::kable(
   top_loadings,
-  caption = "Five Largest Loadings for Each Principal Component"
-)
+  caption = "Five Largest PCA Loadings"
+) %>%
+  kableExtra::kable_styling(
+    font_size = 9,
+    latex_options = "hold_position"
+  )
 
 # 5 smallest loadings for each PC
-bottom_loadings <- t(sapply(1:17, function(j) {
+bottom_loadings <- t(sapply(1:6, function(j) {
   idx <- order(L[, j], decreasing = FALSE)[1:5]
 
   paste0(
@@ -571,29 +584,34 @@ bottom_loadings <- t(sapply(1:17, function(j) {
   )
 }))
 
-rownames(bottom_loadings) <- paste0("PC", 1:17)
+rownames(bottom_loadings) <- paste0("PC", 1:6)
 colnames(bottom_loadings) <- paste0("Rank ", 1:5)
+
 
 knitr::kable(
   bottom_loadings,
-  caption = "Five Smallest Loadings for Each Principal Component"
-)
+  caption = "Five Smallest PCA Loadings"
+) %>%
+  kableExtra::kable_styling(
+    font_size = 9,
+    latex_options = "hold_position"
+  )
 
 ```
 
 From table 4 and 5, the main patterns observed are:
 
-- **PC1:** Primarily contrasts Neuroticism with Extraversion and Conscientiousness. The largest positive loadings belong to Neuroticism facets, including N3 (Depression), N4 (Self-Consciousness), and N6 (Vulnerability), while the strongest negative loadings include E1 (Friendliness), E2 (Gregariousness), and C5 (Self-Discipline).
+- **PC1:** Primarily contrasts Neuroticism (positive loadings) with Extraversion and Conscientiousness (negative loadings).
 
-- **PC2:** Mainly contrasts Extraversion with Conscientiousness and Agreeableness. C6 (Cautiousness), C2 (Orderliness), and A2 (Morality) have the largest positive loadings, while E5 (Excitement Seeking) and E2 (Gregariousness) have the strongest negative loadings.
+- **PC2:** Mainly contrasts Conscientiousness and Agreeableness (positive) with Extraversion (negative).
 
-- **PC3:** Primarily captures variation involving Agreeableness and Openness facets. A6 (Sympathy), A3 (Altruism), O3 (Emotionality), A4 (Cooperation), and O2 (Artistic Interests) have strong negative loadings. In contrast, the positive loadings are relatively small, suggesting that this component is mainly characterized by facets on its negative side.
+- **PC3:** Primarily captures negative loadings from Agreeableness and Openness facets, with relatively weak positive loadings
 
-- **PC4:** Mainly involves Neuroticism and Conscientiousness, with strong negative loadings for N2 (Anger), C2 (Orderliness), N1 (Anxiety), C5 (Self-Discipline), and C4 (Achievement-Striving). O6 (Liberalism) and A4 (Cooperation) have the largest positive loadings, although their magnitudes are considerably smaller.
+- **PC4:** Mainly involves negative loadings from Neuroticism and Conscientiousness, with smaller positive contributions from Openness and Agreeableness.
 
-- **PC5:** Primarily contrasts Openness with Extraversion. Five of the largest positive loadings belong to Openness facets, particularly O5 (Intellect), O1 (Imagination), and O6 (Liberalism). Meanwhile, E2 (Gregariousness) and E1 (Friendliness) have the strongest negative loadings. This component shows a relatively clear association with Openness.
+- **PC5:** Clearly contrasts Openness (positive) with Extraversion and Agreeableness (negative), showing a strong association with Openness.
 
-- **PC6:** Contains contributions from several personality categories. A5 (Modesty) and E5 (Excitement Seeking) have the strongest negative loadings, while C6 (Cautiousness), A1 (Trust), and E3 (Assertiveness) have the largest positive loadings. The mixture of facets suggests that PC6 does not correspond clearly to a single Big Five trait.
+- **PC6:** Combines facets from Agreeableness, Extraversion, and Conscientiousness, without clearly representing a single personality trait.
 
 Overall, PC1 and PC5 show relatively strong associations with Neuroticism and Openness, respectively, while the other components combine facets from multiple Big Five categories. Although some facets within the same personality category exhibit similar loading patterns, the principal components do not correspond directly to five distinct personality traits.
 
@@ -630,7 +648,7 @@ Lmle_table = as.data.frame(unclass(Lmle))
 ```
 
 
-```{r factor-loadings, echo=FALSE, fig.cap="Factor Loading Heatmap", fig.align="center"}
+```{r factor-loadings, echo=FALSE, fig.cap="Factor Loading Heatmap", fig.align="center", fig.width=6, fig.height=4, out.width="80%", fig.pos="H"}
 
 # Create a red-white-green color scale
 heatmap(unclass(Lmle), addnames = TRUE)
@@ -647,7 +665,7 @@ It has a reconstruction error of **`r round(reconstruction_error, 4)`**.
 ### 4.2.2 Factor Loading plots
 
 Figure 6 displays the loadings of the 30 personality facets on Factors 1 and 2. Most Neuroticism facets have high positive loadings on Factor 1, while most Agreeableness facets have high positive loadings on Factor 2. However, O3 also has a relatively high positive loading on Factor 1, and E1 has a high positive loading on Factor 2. These patterns are consistent with the rotated loading matrix and provide further evidence of cross-loadings across personality groups.
-```{r factor1-factor2, echo=FALSE, fig.cap="Factor Loading Plot of Factors 1 and 2", fig.align="center", fig.width=6, fig.height=5, out.width="80%", fig.pos="H"}
+```{r factor1-factor2, echo=FALSE, fig.cap="Factor Loading Plot of Factors 1 and 2", fig.align="center", fig.width=6, fig.height=3.5, out.width="75%", fig.pos="H"}
 
 data.frame(
   unclass(Lmle[, 1:2]),
@@ -663,7 +681,7 @@ data.frame(
 Figure 7 compares the loadings on Factors 3 and 4. Factor 3 primarily captures Conscientiousness, although E4 also has a high positive loading on this factor. Factor 4 captures several Extraversion facets, particularly E1, E2, and E3, while A5 and N4 have relatively strong negative loadings.
 
 
-```{r factor3-factor4, echo=FALSE, fig.cap="Factor Loading Plot of Factors 3 and 4", fig.align="center", fig.width=6, fig.height=5, out.width="80%", fig.pos="H"}
+```{r factor3-factor4, echo=FALSE, fig.cap="Factor Loading Plot of Factors 3 and 4", fig.align="center", fig.width=6, fig.height=3.5, out.width="75%", fig.pos="H"}
 
 data.frame(
   unclass(Lmle[, c(3, 4)]),
@@ -676,7 +694,7 @@ data.frame(
 ```
 
 Figure 8 compares the loadings on Factors 5 and 6. Factor 5 captures some Extraversion facets, particularly E5, while C6 has a strong negative loading. Factor 6 clearly captures Openness, with all six Openness facets having relatively high positive loadings. These observations are consistent with the rotated loading matrix.
-```{r factor5-factor6, echo=FALSE, fig.cap="Factor Loading Plot of Factors 5 and 6", fig.align="center", fig.width=6, fig.height=5, out.width="80%", fig.pos="H"}
+```{r factor5-factor6, echo=FALSE, fig.cap="Factor Loading Plot of Factors 5 and 6", fig.align="center", fig.width=6, fig.height=3.5, out.width="75%", fig.pos="H"}
 
 data.frame(
   unclass(Lmle[, c(5, 6)]),
@@ -694,7 +712,15 @@ Overall, the six-factor model with Varimax rotation is broadly consistent with t
 
 ## 5 Discussion
 
-interesting...
+The purpose of this study was to investigate whether the 30 personality facets form five broad groups consistent with the Big Five personality model. Overall, our findings provide partial support for this structure.
+
+The correlation heatmap shows five relatively distinct blocks of positive correlations, suggesting that facets within the same personality group tend to vary together. PCA further reveals that the first six principal components explain approximately 70.84% of the total variance. Although PC1 and PC5 are strongly associated with Neuroticism and Openness, respectively, other components combine facets from multiple personality groups. However, PCA identifies directions of maximum variance rather than underlying personality factors.
+
+Factor Analysis provides additional evidence supporting the Big Five structure. Four of the six estimated factors are primarily associated with Neuroticism, Agreeableness, Conscientiousness, and Openness. However, Extraversion is distributed across multiple factors, and several facets exhibit substantial cross-loadings.
+
+Several limitations should be considered. The voluntary online sample may not represent the general population, and self-reported personality scores may contain response biases. Additionally, our six-factor model was selected using PCA's variance-explained criterion rather than a direct comparison of alternative factor models. Comparing five-factor and six-factor models would provide stronger evidence about the number of underlying dimensions.
+
+Overall, our results are broadly consistent with the Big Five model but do not conclusively establish that the 30 facets form exactly five underlying groups.
 
 ## 6 Use of Generative AI
 
